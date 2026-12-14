@@ -15,9 +15,11 @@
  *
  * All functions are pure and unit tested.
  *
- * dose-1.65: current_position / elapsed_ms use shared toNonNegInt (reject
+ * dose-1.65: current_position uses shared toNonNegInt (reject
  * NaN/negative/non-integer) instead of raw parseInt coercion.
  * dose-1.75: import toNonNegInt from streamToken (no commerce dependency).
+ * elapsed_ms is NOT routed through toNonNegInt: a negative DB-computed value
+ * clamps to 0 instead of being rejected (see estimatePositionMs).
  */
 
 const { toNonNegInt } = require('../../utils/streamToken');
@@ -38,8 +40,13 @@ function estimatePositionMs(room, nowMs = Date.now()) {
   if (!room.is_playing) return baseMs;
 
   if (room.elapsed_ms !== undefined && room.elapsed_ms !== null) {
-    const elapsedDb = toNonNegInt(room.elapsed_ms);
-    if (elapsedDb != null) return baseMs + elapsedDb;
+    // pg returns the bigint as a string. A slightly negative value is a real
+    // DB answer (updated_at a few ms ahead of CURRENT_TIMESTAMP, e.g. inside
+    // the writing transaction) and clamps to 0, exactly like the wall-clock
+    // branch below — it must not discard the DB clock and fall back to the
+    // skew-prone wall-clock subtraction. Only non-numeric junk falls through.
+    const elapsedDb = Number(room.elapsed_ms);
+    if (Number.isFinite(elapsedDb)) return baseMs + Math.max(0, Math.trunc(elapsedDb));
   }
 
   const updatedAtMs = new Date(room.updated_at).getTime();
