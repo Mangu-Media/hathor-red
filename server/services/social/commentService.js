@@ -41,14 +41,20 @@ function versionKey(songId) {
   return `comments:${sid}:ver`;
 }
 
+/**
+ * Current cache version for a song: 0 when the key has never been bumped,
+ * or null when Redis is unreachable. A failed read must NOT be reported as
+ * version 0 — a window cached under a fabricated "v0" could be served after
+ * later writes bumped the real version, breaking the completeness guarantee.
+ */
 async function currentVersion(songId) {
   const key = versionKey(songId);
-  if (!key) return 0;
+  if (!key) return null;
   try {
     const raw = await redisClient.get(key);
     return toNonNegInt(raw) ?? 0;
   } catch {
-    return 0;
+    return null;
   }
 }
 
@@ -140,10 +146,12 @@ async function getCommentsWindow({ songId, fromMs = 0, toMs = null, limit = 100 
 
   try {
     const version = await currentVersion(sid);
-    cacheKey = `comments:${sid}:v${version}:${from}:${to === null ? 'end' : to}:${boundedLimit}`;
-    const cached = await redisClient.get(cacheKey);
-    if (cached) {
-      return { comments: JSON.parse(cached), source: 'cache' };
+    if (version !== null) {
+      cacheKey = `comments:${sid}:v${version}:${from}:${to === null ? 'end' : to}:${boundedLimit}`;
+      const cached = await redisClient.get(cacheKey);
+      if (cached) {
+        return { comments: JSON.parse(cached), source: 'cache' };
+      }
     }
   } catch {
     cacheKey = null; // Redis down — serve from DB, skip the cache write

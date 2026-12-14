@@ -411,6 +411,16 @@ const setupSocketHandlers = (io) => {
           message: sanitizedMessage,
           timestamp: Date.now(),
         });
+        // FR-403: chat is persisted to chat_messages (v1 table) best-effort —
+        // delivery above never waits on, or fails because of, the write.
+        try {
+          await db.query(
+            'INSERT INTO chat_messages (room_id, user_id, message) VALUES ($1, $2, $3)',
+            [roomIdNum, socket.userId, sanitizedMessage]
+          );
+        } catch (persistError) {
+          logger.warn(`Room chat persist failed (message already delivered): ${persistError.message}`);
+        }
       } catch (error) {
         logger.error('Room chat error:', error);
       }
