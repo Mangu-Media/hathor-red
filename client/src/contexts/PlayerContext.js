@@ -36,10 +36,6 @@ function remapIndexAfterMove(index, from, to) {
   return index;
 }
 
-function remapShuffleAfterMove(shuffleOrder, from, to) {
-  return shuffleOrder.map((i) => remapIndexAfterMove(i, from, to));
-}
-
 function safeSetCurrentTime(audio, time) {
   if (!Number.isFinite(time) || time < 0) return;
   try { audio.currentTime = time; } catch (_) {}
